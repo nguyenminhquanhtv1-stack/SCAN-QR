@@ -1,0 +1,6 @@
+{
+  "name": "KiểmKêQR - Quét QR & Mã Vạch Tài Sản",
+  "description": "Ứng dụng web quét QR code và mã vạch online trên điện thoại, tra cứu tự động từ danh sách Excel TSCĐ và CCDC, đồng bộ trực tiếp và xuất file Excel kiểm kê.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

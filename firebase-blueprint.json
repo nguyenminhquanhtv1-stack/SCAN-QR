@@ -1,0 +1,457 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Đợt kiểm kê tài sản TSCĐ và CCDC, lưu thông tin tệp Excel đã tải và cấu trúc cột file Scan.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID đợt kiểm kê"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Tên đợt kiểm kê"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Mô tả đợt kiểm kê"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID chủ sở hữu"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Tên hiển thị chủ sở hữu"
+        },
+        "tscdFileName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Tên file Excel TSCĐ đã tải"
+        },
+        "ccdcFileName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Tên file Excel CCDC đã tải"
+        },
+        "scanFileName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Tên file Excel Scan mẫu đã tải"
+        },
+        "tscdCount": {
+          "type": "number",
+          "description": "Số lượng bản ghi TSCĐ"
+        },
+        "ccdcCount": {
+          "type": "number",
+          "description": "Số lượng bản ghi CCDC"
+        },
+        "scanColumns": {
+          "type": "array",
+          "description": "Danh sách tên cột từ file Scan mẫu (tối đa 25 cột)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Thời gian tạo (serverTimestamp)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Thời gian cập nhật (serverTimestamp)"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "ownerId",
+        "ownerName",
+        "tscdFileName",
+        "ccdcFileName",
+        "scanFileName",
+        "tscdCount",
+        "ccdcCount",
+        "scanColumns",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Thành viên cộng tác trong đợt kiểm kê (không lưu email/PII).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor", "viewer"]
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "workspaceId", "displayName", "role", "inviteCode", "joinedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Danh sách đợt kiểm kê mà người dùng đã tham gia bằng mã mời.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor", "viewer"]
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "workspaceName", "role", "inviteCode", "joinedAt"]
+    },
+    "JoinCode": {
+      "title": "JoinCode",
+      "description": "Mã mời tham gia đợt kiểm kê (chỉ cho phép get trực tiếp bằng mã, cấm list).",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor", "viewer"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "workspaceId", "workspaceName", "ownerId", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Bản ghi tài sản gốc được nhập từ file Excel TSCĐ hoặc CCDC.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["TSCD", "CCDC"]
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "codeKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "custodian": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "originalValue": {
+          "type": "number"
+        },
+        "serial": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "extraFields": {
+          "type": "object",
+          "description": "Các cột bổ sung từ file Excel gốc (tối đa 20 trường)"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "sourceType",
+        "code",
+        "codeKey",
+        "name",
+        "department",
+        "location",
+        "custodian",
+        "quantity",
+        "unit",
+        "originalValue",
+        "serial",
+        "status",
+        "note",
+        "extraFields",
+        "uploadedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScanRecord": {
+      "title": "ScanRecord",
+      "description": "Bản ghi kết quả quét QR code / mã vạch được đồng bộ trực tiếp vào danh sách Scan.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "codeKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["TSCD", "CCDC", "NOT_FOUND"]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "custodian": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "originalValue": {
+          "type": "number"
+        },
+        "serial": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "condition": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "scanMethod": {
+          "type": "string",
+          "enum": ["camera", "manual", "excel"]
+        },
+        "scannedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scannedByName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "extraFields": {
+          "type": "object",
+          "description": "Các cột bổ sung từ file Excel gốc (tối đa 20 trường)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "assetId",
+        "code",
+        "codeKey",
+        "sourceType",
+        "name",
+        "department",
+        "location",
+        "custodian",
+        "quantity",
+        "unit",
+        "originalValue",
+        "serial",
+        "condition",
+        "note",
+        "scanMethod",
+        "scannedBy",
+        "scannedByName",
+        "extraFields",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Các đợt kiểm kê tài sản do người dùng tạo và quản lý."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Thành viên cộng tác được phép truy cập đợt kiểm kê bằng mã mời."
+    },
+    "/workspaces/{workspaceId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Danh sách gốc TSCĐ và CCDC được nhập từ 2 file Excel."
+    },
+    "/workspaces/{workspaceId}/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanRecord" },
+      "description": "Danh sách thiết bị đã quét QR/mã vạch đồng bộ thời gian thực."
+    },
+    "/users/{userId}/memberships/{workspaceId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Con trỏ các đợt kiểm kê mà người dùng đã tham gia bằng mã mời."
+    },
+    "/joinCodes/{code}": {
+      "schema": { "$ref": "#/entities/JoinCode" },
+      "description": "Mã mời bí mật dùng để thêm cộng tác viên vào đợt kiểm kê."
+    }
+  }
+}

@@ -1,0 +1,378 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global hardened helpers
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isWorkspaceOwner(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+    function isWorkspaceMember(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+    function isWorkspaceReader(workspaceId) {
+      return isWorkspaceOwner(workspaceId) || isWorkspaceMember(workspaceId);
+    }
+    function isWorkspaceEditor(workspaceId) {
+      return isWorkspaceOwner(workspaceId) || (
+        isWorkspaceMember(workspaceId) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.role == 'editor'
+      );
+    }
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isValidExtraFields(data) {
+      return data is map && data.size() <= 20;
+    }
+    function isValidScanColumns(cols) {
+      return cols is list && cols.size() <= 25 && (cols.size() == 0 || (cols[0] is string && cols[0].size() <= 120));
+    }
+
+    // ------------------------------------------------------------------
+    // Entity validation blueprints
+    // ------------------------------------------------------------------
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+        'id', 'name', 'description', 'ownerId', 'ownerName',
+        'tscdFileName', 'ccdcFileName', 'scanFileName',
+        'tscdCount', 'ccdcCount', 'scanColumns', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'name', 'description', 'ownerId', 'ownerName',
+        'tscdFileName', 'ccdcFileName', 'scanFileName',
+        'tscdCount', 'ccdcCount', 'scanColumns', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == workspaceId &&
+      isBoundedString(data.name, 1, 120) &&
+      isBoundedString(data.description, 0, 300) &&
+      isValidId(data.ownerId) &&
+      isBoundedString(data.ownerName, 0, 120) &&
+      isBoundedString(data.tscdFileName, 0, 200) &&
+      isBoundedString(data.ccdcFileName, 0, 200) &&
+      isBoundedString(data.scanFileName, 0, 200) &&
+      data.tscdCount is number && data.tscdCount >= 0 && data.tscdCount <= 100000 &&
+      data.ccdcCount is number && data.ccdcCount >= 0 && data.ccdcCount <= 100000 &&
+      isValidScanColumns(data.scanColumns) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data, workspaceId, memberId) {
+      return data.keys().hasAll(['userId', 'workspaceId', 'displayName', 'role', 'inviteCode', 'joinedAt']) &&
+      data.keys().hasOnly(['userId', 'workspaceId', 'displayName', 'role', 'inviteCode', 'joinedAt']) &&
+      isValidId(data.userId) &&
+      data.userId == memberId &&
+      isValidId(data.workspaceId) &&
+      data.workspaceId == workspaceId &&
+      isBoundedString(data.displayName, 0, 120) &&
+      (data.role == 'editor' || data.role == 'viewer') &&
+      isBoundedString(data.inviteCode, 6, 24) &&
+      data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.joinedAt is timestamp;
+    }
+
+    function isValidUserMembership(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'workspaceName', 'role', 'inviteCode', 'joinedAt']) &&
+      data.keys().hasOnly(['workspaceId', 'workspaceName', 'role', 'inviteCode', 'joinedAt']) &&
+      isValidId(data.workspaceId) &&
+      data.workspaceId == workspaceId &&
+      isBoundedString(data.workspaceName, 1, 120) &&
+      (data.role == 'editor' || data.role == 'viewer') &&
+      isBoundedString(data.inviteCode, 6, 24) &&
+      data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.joinedAt is timestamp;
+    }
+
+    function isValidJoinCode(data, codeId) {
+      return data.keys().hasAll(['code', 'workspaceId', 'workspaceName', 'ownerId', 'role', 'active', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['code', 'workspaceId', 'workspaceName', 'ownerId', 'role', 'active', 'createdAt', 'updatedAt']) &&
+      isBoundedString(data.code, 6, 24) &&
+      data.code.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.code == codeId &&
+      isValidId(data.workspaceId) &&
+      isBoundedString(data.workspaceName, 1, 120) &&
+      isValidId(data.ownerId) &&
+      (data.role == 'editor' || data.role == 'viewer') &&
+      data.active is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data, workspaceId, assetId) {
+      return data.keys().hasAll([
+        'id', 'workspaceId', 'sourceType', 'code', 'codeKey', 'name',
+        'department', 'location', 'custodian', 'quantity', 'unit',
+        'originalValue', 'serial', 'status', 'note', 'extraFields',
+        'uploadedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'workspaceId', 'sourceType', 'code', 'codeKey', 'name',
+        'department', 'location', 'custodian', 'quantity', 'unit',
+        'originalValue', 'serial', 'status', 'note', 'extraFields',
+        'uploadedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == assetId &&
+      isValidId(data.workspaceId) &&
+      data.workspaceId == workspaceId &&
+      (data.sourceType == 'TSCD' || data.sourceType == 'CCDC') &&
+      isBoundedString(data.code, 1, 120) &&
+      isBoundedString(data.codeKey, 1, 120) &&
+      isBoundedString(data.name, 1, 300) &&
+      isBoundedString(data.department, 0, 160) &&
+      isBoundedString(data.location, 0, 160) &&
+      isBoundedString(data.custodian, 0, 160) &&
+      data.quantity is number &&
+      isBoundedString(data.unit, 0, 60) &&
+      data.originalValue is number &&
+      isBoundedString(data.serial, 0, 120) &&
+      isBoundedString(data.status, 0, 100) &&
+      isBoundedString(data.note, 0, 500) &&
+      isValidExtraFields(data.extraFields) &&
+      isValidId(data.uploadedBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidScanRecord(data, workspaceId, scanId) {
+      return data.keys().hasAll([
+        'id', 'workspaceId', 'assetId', 'code', 'codeKey', 'sourceType', 'name',
+        'department', 'location', 'custodian', 'quantity', 'unit',
+        'originalValue', 'serial', 'condition', 'note', 'scanMethod',
+        'scannedBy', 'scannedByName', 'extraFields', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'workspaceId', 'assetId', 'code', 'codeKey', 'sourceType', 'name',
+        'department', 'location', 'custodian', 'quantity', 'unit',
+        'originalValue', 'serial', 'condition', 'note', 'scanMethod',
+        'scannedBy', 'scannedByName', 'extraFields', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == scanId &&
+      isValidId(data.workspaceId) &&
+      data.workspaceId == workspaceId &&
+      isBoundedString(data.assetId, 0, 128) &&
+      isBoundedString(data.code, 1, 120) &&
+      isBoundedString(data.codeKey, 1, 120) &&
+      (data.sourceType == 'TSCD' || data.sourceType == 'CCDC' || data.sourceType == 'NOT_FOUND') &&
+      isBoundedString(data.name, 0, 300) &&
+      isBoundedString(data.department, 0, 160) &&
+      isBoundedString(data.location, 0, 160) &&
+      isBoundedString(data.custodian, 0, 160) &&
+      data.quantity is number &&
+      isBoundedString(data.unit, 0, 60) &&
+      data.originalValue is number &&
+      isBoundedString(data.serial, 0, 120) &&
+      isBoundedString(data.condition, 0, 120) &&
+      isBoundedString(data.note, 0, 500) &&
+      (data.scanMethod == 'camera' || data.scanMethod == 'manual' || data.scanMethod == 'excel') &&
+      isValidId(data.scannedBy) &&
+      isBoundedString(data.scannedByName, 0, 120) &&
+      isValidExtraFields(data.extraFields) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /workspaces/{workspaceId}
+    // ------------------------------------------------------------------
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && (
+        existing().ownerId == request.auth.uid ||
+        isWorkspaceMember(workspaceId)
+      );
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: owner updates workspace metadata or file stats
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'tscdFileName', 'ccdcFileName',
+              'scanFileName', 'tscdCount', 'ccdcCount', 'scanColumns', 'updatedAt'
+            ])) ||
+          // Action: editor updates uploaded catalog metadata
+          (isWorkspaceEditor(workspaceId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'tscdFileName', 'ccdcFileName', 'scanFileName',
+              'tscdCount', 'ccdcCount', 'scanColumns', 'updatedAt'
+            ]))
+        );
+      allow delete: if isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        existing().ownerId == request.auth.uid;
+
+      // Subcollection: members (atomic with /users/{uid}/memberships/{workspaceId})
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(memberId) && (
+          request.auth.uid == memberId || isWorkspaceOwner(workspaceId)
+        );
+        allow list: if isSignedIn() && resource.data.workspaceId == workspaceId && isWorkspaceOwner(workspaceId);
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          memberId == request.auth.uid &&
+          isValidWorkspaceMember(incoming(), workspaceId, memberId) &&
+          incoming().joinedAt == request.time &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+          exists(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)) &&
+          get(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)).data.active == true &&
+          get(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)).data.workspaceId == workspaceId &&
+          get(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)).data.role == incoming().role &&
+          existsAfter(/databases/$(database)/documents/users/$(memberId)/memberships/$(workspaceId));
+        allow delete: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) && (
+            request.auth.uid == memberId || isWorkspaceOwner(workspaceId)
+          );
+      }
+
+      // Subcollection: assets (TSCD & CCDC master rows)
+      match /assets/{assetId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(assetId) && isWorkspaceReader(workspaceId);
+        allow list: if isSignedIn() && resource.data.workspaceId == workspaceId && isWorkspaceReader(workspaceId);
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(assetId) &&
+          isValidAsset(incoming(), workspaceId, assetId) &&
+          incoming().uploadedBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceEditor(workspaceId);
+        allow update: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(assetId) &&
+          isValidAsset(incoming(), workspaceId, assetId) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().uploadedBy == existing().uploadedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceEditor(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceType', 'code', 'codeKey', 'name', 'department', 'location',
+            'custodian', 'quantity', 'unit', 'originalValue', 'serial',
+            'status', 'note', 'extraFields', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(assetId) &&
+          isWorkspaceEditor(workspaceId);
+      }
+
+      // Subcollection: scans (live synced scan records)
+      match /scans/{scanId} {
+        allow get: if isSignedIn() && isValidId(workspaceId) && isValidId(scanId) && isWorkspaceReader(workspaceId);
+        allow list: if isSignedIn() && resource.data.workspaceId == workspaceId && isWorkspaceReader(workspaceId);
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(scanId) &&
+          isValidScanRecord(incoming(), workspaceId, scanId) &&
+          incoming().scannedBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceEditor(workspaceId);
+        allow update: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(scanId) &&
+          isValidScanRecord(incoming(), workspaceId, scanId) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().scannedBy == existing().scannedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceEditor(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'assetId', 'sourceType', 'name', 'department', 'location',
+            'custodian', 'quantity', 'unit', 'originalValue', 'serial',
+            'condition', 'note', 'extraFields', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(scanId) &&
+          isWorkspaceEditor(workspaceId);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId}/memberships/{workspaceId}
+    // ------------------------------------------------------------------
+    match /users/{userId}/memberships/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(workspaceId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(workspaceId) &&
+        request.auth.uid == userId &&
+        isValidUserMembership(incoming(), workspaceId) &&
+        incoming().joinedAt == request.time &&
+        exists(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)) &&
+        get(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)).data.active == true &&
+        get(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)).data.workspaceId == workspaceId &&
+        get(/databases/$(database)/documents/joinCodes/$(incoming().inviteCode)).data.role == incoming().role &&
+        existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(userId));
+      allow delete: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(workspaceId) &&
+        request.auth.uid == userId;
+    }
+
+    // ------------------------------------------------------------------
+    // /joinCodes/{code} — direct get only, strictly no list
+    // ------------------------------------------------------------------
+    match /joinCodes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(code) &&
+        isValidJoinCode(incoming(), code) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isWorkspaceOwner(incoming().workspaceId);
+      allow update: if isVerifiedUser() &&
+        isValidId(code) &&
+        isValidJoinCode(incoming(), code) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
+      allow delete: if isVerifiedUser() &&
+        isValidId(code) &&
+        existing().ownerId == request.auth.uid;
+    }
+  }
+}

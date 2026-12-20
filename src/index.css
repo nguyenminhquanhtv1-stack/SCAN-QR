@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Manrope", "Be Vietnam Pro", system-ui, sans-serif;
+  --font-sans: "Be Vietnam Pro", "Manrope", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-accent: #0B5D6B;
+  --color-accent-hover: #084752;
+  --color-accent-soft: #ECF6F8;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: #F7F8FA;
+  color: #0F172A;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean styling for 1D barcode camera viewport */
+#barcode-reader-container video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 0.75rem;
+}
+
+#barcode-reader-container img {
+  display: none !important;
+}
+
+/* Bottom safe area for mobile phones with gesture bar */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
